@@ -1244,6 +1244,131 @@ local function getOutfitOfferIdById(outfitId)
 	return 0
 end
 
+OwnedSelectionState = {
+	outfitType = 0,
+	outfitAddons = 0,
+	mountId = 0,
+	mountChecked = false,
+}
+
+function isMountOwned(mountId)
+	if not mountId or mountId < 1 or table.empty(ServerData.mounts) then
+		return false
+	end
+
+	for _, mountData in ipairs(ServerData.mounts) do
+		if mountData[1] == mountId then
+			return mountData[3] == nil or mountData[3] == statesOutft.available
+		end
+	end
+
+	return false
+end
+
+function getMountNameById(mountId)
+	if not mountId or mountId < 1 or table.empty(ServerData.mounts) then
+		return nil
+	end
+
+	for _, mountData in ipairs(ServerData.mounts) do
+		if mountData[1] == mountId then
+			return mountData[2]
+		end
+	end
+
+	return nil
+end
+
+function isOutfitOwned(outfitId)
+	if not outfitId or outfitId < 1 or table.empty(ServerData.outfits) then
+		return false
+	end
+
+	for _, outfitData in ipairs(ServerData.outfits) do
+		if outfitData[1] == outfitId then
+			return outfitData[4] == nil or outfitData[4] == statesOutft.available
+		end
+	end
+
+	return false
+end
+
+function restoreUnownedMountPreview()
+	if cyclopediaViewMode or not tempOutfit then
+		return false
+	end
+
+	local currentMount = tempOutfit.mount or 0
+
+	if currentMount < 1 or isMountOwned(currentMount) then
+		return false
+	end
+
+	local fallbackMount = isMountOwned(OwnedSelectionState.mountId) and OwnedSelectionState.mountId or 0
+
+	tempOutfit.mount = fallbackMount
+
+	local fallbackName = fallbackMount > 0 and (getMountNameById(fallbackMount) or "None") or "None"
+
+	updateAppearanceText("mount", fallbackName)
+
+	local mountCheck = window and window.configure and window.configure.mount and window.configure.mount.check
+
+	if mountCheck then
+		local prevHandler = mountCheck.onCheckChange
+
+		mountCheck.onCheckChange = nil
+
+		mountCheck:setEnabled(fallbackMount > 0)
+		mountCheck:setChecked(fallbackMount > 0 and OwnedSelectionState.mountChecked)
+
+		mountCheck.onCheckChange = prevHandler
+	end
+
+	syncShowOutfitOptionState()
+	updatePreview()
+
+	return true
+end
+
+function restoreUnownedOutfitPreview()
+	if cyclopediaViewMode or not tempOutfit then
+		return false
+	end
+
+	local currentType = tempOutfit.type or 0
+
+	if currentType < 1 or isOutfitOwned(currentType) then
+		return false
+	end
+
+	local fallbackType = isOutfitOwned(OwnedSelectionState.outfitType) and OwnedSelectionState.outfitType or 0
+
+	if fallbackType < 1 then
+		return false
+	end
+
+	local fallbackAddons = OwnedSelectionState.outfitAddons or 0
+
+	for _, outfitData in ipairs(ServerData.outfits) do
+		if outfitData[1] == fallbackType then
+			fallbackAddons = math.min(fallbackAddons, outfitData[3] or 0)
+
+			configureAddons(outfitData[3] or 0)
+
+			break
+		end
+	end
+
+	tempOutfit.type = fallbackType
+	tempOutfit.addons = fallbackAddons
+
+	updateAppearanceText("outfit", getOutfitNameByLookType(fallbackType) or "None")
+	updatePreview()
+
+	return true
+end
+
 function getOutfitNameByLookType(lookType)
 	if not lookType or lookType < 1 or table.empty(ServerData.outfits) then
 		return nil
@@ -1703,6 +1828,21 @@ local function buildOutfitPayloadForSend()
 	applyOutfitColorsToTemp()
 
 	local outfitToSend = table.copy(tempOutfit)
+
+	if not podiumContext and not hirelingContext then
+		if
+			(outfitToSend.type or 0) > 0
+			and not isOutfitOwned(outfitToSend.type)
+			and isOutfitOwned(OwnedSelectionState.outfitType)
+		then
+			outfitToSend.type = OwnedSelectionState.outfitType
+			outfitToSend.addons = OwnedSelectionState.outfitAddons or 0
+		end
+
+		if (outfitToSend.mount or 0) > 0 and not isMountOwned(outfitToSend.mount) then
+			outfitToSend.mount = isMountOwned(OwnedSelectionState.mountId) and OwnedSelectionState.mountId or 0
+		end
+	end
 
 	applyMountColorsToOutfitTable(outfitToSend)
 
@@ -2985,6 +3125,10 @@ function onConfigureMountChange(checkBox, checked)
 
 		syncShowPodiumOptionState()
 	else
+		if isMountOwned(tempOutfit and tempOutfit.mount) then
+			OwnedSelectionState.mountChecked = checked
+		end
+
 		syncShowOutfitOptionState()
 	end
 
@@ -3291,6 +3435,16 @@ function create(player, outfitList, creatureMount, mountList, familiarList)
 		window.configure.mount.check.onCheckChange = onConfigureMountChange
 	end
 
+	OwnedSelectionState.outfitType = isOutfitOwned(currentOutfit.type) and currentOutfit.type or 0
+	OwnedSelectionState.outfitAddons = currentOutfit.addons or 0
+	OwnedSelectionState.mountId = isMountOwned(currentOutfit.mount) and currentOutfit.mount or 0
+	OwnedSelectionState.mountChecked = window.configure
+			and window.configure.mount
+			and window.configure.mount.check
+			and window.configure.mount.check:isChecked()
+			and OwnedSelectionState.mountId > 0
+		or false
+
 	if tempOutfit.addons == 3 then
 		window.configure.addon1.check:setChecked(true)
 		window.configure.addon2.check:setChecked(true)
@@ -3574,6 +3728,10 @@ function destroy(options)
 		mounts = {},
 		familiars = {}
 	}
+	OwnedSelectionState.outfitType = 0
+	OwnedSelectionState.outfitAddons = 0
+	OwnedSelectionState.mountId = 0
+	OwnedSelectionState.mountChecked = false
 
 	if didAcceptCustomize and settings and type(settings) == "table" then
 		settings.outfitColorCache = {
@@ -4010,6 +4168,14 @@ end
 
 function onAppearanceChange(widget, selectedWidget)
 	local id = selectedWidget:getParent():getId()
+
+	if id ~= "mount" then
+		restoreUnownedMountPreview()
+	end
+
+	if id ~= "outfit" then
+		restoreUnownedOutfitPreview()
+	end
 
 	if id == "preset" then
 		showPresets()
@@ -4524,6 +4690,19 @@ function onPresetSelect(list, focusedChild, unfocusedChild, reason)
 			window.configure.mount.check:setChecked(preset.mounted and tempOutfit.mount > 0)
 		end
 
+		if isOutfitOwned(tempOutfit.type) then
+			OwnedSelectionState.outfitType = tempOutfit.type
+			OwnedSelectionState.outfitAddons = tempOutfit.addons or 0
+		end
+
+		if isMountOwned(tempOutfit.mount) then
+			OwnedSelectionState.mountId = tempOutfit.mount
+			OwnedSelectionState.mountChecked = preset.mounted and tempOutfit.mount > 0 or false
+		elseif (tempOutfit.mount or 0) == 0 then
+			OwnedSelectionState.mountId = 0
+			OwnedSelectionState.mountChecked = false
+		end
+
 		settings.currentPreset = presetId
 
 		updatePreview()
@@ -4563,6 +4742,11 @@ function onOutfitSelect(list, focusedChild, unfocusedChild, reason)
 		tempOutfit.type = outfit.type
 		tempOutfit.addons = math.min(tempOutfit.addons or 0, availableAddons)
 
+		if isOutfitOwned(outfit.type) then
+			OwnedSelectionState.outfitType = outfit.type
+			OwnedSelectionState.outfitAddons = tempOutfit.addons
+		end
+
 		configureAddons(availableAddons)
 		updatePreview()
 		updateAppearanceText("outfit", focusedChild.name:getText())
@@ -4576,6 +4760,11 @@ function onMountSelect(list, focusedChild, unfocusedChild, reason)
 		local mountType = tonumber(focusedChild:getId())
 
 		tempOutfit.mount = mountType
+
+		if isMountOwned(mountType) then
+			OwnedSelectionState.mountId = mountType
+			OwnedSelectionState.mountChecked = true
+		end
 
 		local mountCheck = window and window.configure and window.configure.mount and window.configure.mount.check
 
@@ -4684,6 +4873,10 @@ function onAddonChange(widget, checked)
 	end
 
 	tempOutfit.addons = addons
+
+	if isOutfitOwned(tempOutfit.type) then
+		OwnedSelectionState.outfitAddons = addons
+	end
 
 	updatePreview()
 
@@ -5159,6 +5352,11 @@ function accept()
 	end
 
 	local outfitToSend = buildOutfitPayloadForSend()
+
+	if shouldToggleMount and not isMountOwned(outfitToSend.mount) then
+		isMountedChecked = false
+	end
+
 	local podiumRequest
 	local isHirelingOutfit = hirelingContext ~= nil
 
