@@ -588,86 +588,26 @@ end
 
 function getCalendarDays(startTimestamp, endTimestamp)
 	local currentYear = tonumber(os.date("%Y", os.time()))
-	local startYear = tonumber(os.date("%Y", startTimestamp))
-	local endYear = tonumber(os.date("%Y", endTimestamp))
 	local daysInRange = {}
 
-	if startYear ~= currentYear and startYear ~= currentYear + 1 then
-		return daysInRange
+	-- Walk the window day by day, so a window that crosses New Year is drawn on both years and a day of
+	-- next year lands in next year's calendar. Noon keeps a daylight saving change from skipping a day.
+	local function noonOf(timestamp)
+		local date = os.date("*t", timestamp)
+		return os.time({ year = date.year, month = date.month, day = date.day, hour = 12 })
 	end
 
-	if endYear ~= currentYear and endYear ~= currentYear + 1 then
-		return daysInRange
-	end
+	local day = math.max(noonOf(startTimestamp), os.time({ year = currentYear, month = 1, day = 1, hour = 12 }))
+	local lastDay = math.min(noonOf(endTimestamp), os.time({ year = currentYear + 1, month = 12, day = 31, hour = 12 }))
 
-	local startMonth = tonumber(os.date("%m", startTimestamp))
-	local startDay = tonumber(os.date("%d", startTimestamp))
-	local endMonth = tonumber(os.date("%m", endTimestamp))
-	local endDay = tonumber(os.date("%d", endTimestamp))
-
-	if startYear == currentYear then
-		for month = startMonth, endMonth do
-			local startLoop = 1
-			local endLoop = 31
-
-			if month == startMonth then
-				startLoop = startDay
-			end
-
-			if month == endMonth then
-				endLoop = endDay
-			end
-
-			if eventSchedulerYears[1][month] then
-				for day = startLoop, endLoop do
-					if eventSchedulerYears[1][month][day] then
-						table.insert(daysInRange, eventSchedulerYears[1][month][day])
-					end
-				end
-			end
-		end
-	else
-		for month = startMonth, 12 do
-			local startLoop = 1
-			local endLoop = 31
-
-			if month == startMonth then
-				startLoop = startDay
-			end
-
-			if month == endMonth then
-				endLoop = endDay
-			end
-
-			if eventSchedulerYears[1][month] then
-				for day = startLoop, endLoop do
-					if eventSchedulerYears[1][month][day] then
-						table.insert(daysInRange, eventSchedulerYears[1][month][day])
-					end
-				end
-			end
+	while day <= lastDay do
+		local date = os.date("*t", day)
+		local calendar = eventSchedulerYears[date.year - currentYear + 1]
+		if calendar and calendar[date.month] and calendar[date.month][date.day] then
+			table.insert(daysInRange, calendar[date.month][date.day])
 		end
 
-		for month = 1, endMonth do
-			local startLoop = 1
-			local endLoop = 31
-
-			if month == startMonth then
-				startLoop = startDay
-			end
-
-			if month == endMonth then
-				endLoop = endDay
-			end
-
-			if eventSchedulerYears[2][month] then
-				for day = startLoop, endLoop do
-					if eventSchedulerYears[2][month][day] then
-						table.insert(daysInRange, eventSchedulerYears[2][month][day])
-					end
-				end
-			end
-		end
+		day = os.time({ year = date.year, month = date.month, day = date.day + 1, hour = 12 })
 	end
 
 	return daysInRange
