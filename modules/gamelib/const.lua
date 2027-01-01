@@ -344,7 +344,8 @@ ExtendedIds = {
 	NeedsUpdate = 7,
 	MapShader = 6,
 	Particles = 5,
-	Sound = 3
+	Sound = 3,
+	SpellWords = 121
 }
 PreviewState = {
 	Active = 2,

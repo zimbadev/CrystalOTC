@@ -337,7 +337,15 @@ local function findTabByName(name)
 	return checkTabs(consoleTabBar.tabs) or checkTabs(consoleTabBar.preTabs) or checkTabs(consoleTabBar.postTabs)
 end
 
+-- The server's answer to ExtendedIds.SpellWords: "1" = orange, anything else = yellow like normal speech
+local orangeSpellWords = false
+
+local function onSpellWords(protocol, opcode, buffer)
+	orangeSpellWords = buffer == "1"
+end
+
 function init()
+	ProtocolGame.registerExtendedOpcode(ExtendedIds.SpellWords, onSpellWords)
 	connect(g_game, {
 		onTalk = onTalk,
 		onChannelList = onChannelList,
@@ -1178,6 +1186,7 @@ end
 
 function terminate()
 	save()
+	ProtocolGame.unregisterExtendedOpcode(ExtendedIds.SpellWords)
 
 	for _, mode in ipairs(channelTextMessageModes) do
 		unregisterMessageMode(mode, onChannelTextMessage)
@@ -2926,9 +2935,16 @@ function onTalk(name, level, mode, message, channelId, creaturePos, statementId)
 	local showPotionText = mode == MessageModes.Potion and modules.client_options.getOption("showPotionSoundEffects")
 	local showStaticText = mode == MessageModes.Say or mode == MessageModes.Whisper or mode == MessageModes.Yell or mode == MessageModes.Spell or mode == MessageModes.MonsterSay or mode == MessageModes.MonsterYell or mode == MessageModes.NpcFrom or mode == MessageModes.BarkLow or mode == MessageModes.BarkLoud or mode == MessageModes.NpcFromStartBlock or showPotionText
 
+	-- "Show Spells" and "Show Spells of Others" are about the game window: the console keeps the words
+	if mode == MessageModes.Spell then
+		local isOwnSpell = localPlayer and name == localPlayer:getName()
+
+		showStaticText = modules.client_options.getOption(isOwnSpell and "showSpells" or "showSpellsOfOthers")
+	end
+
 	if showStaticText and creaturePos then
 		local staticText = StaticText.create()
-		local staticMode = mode == MessageModes.Spell and MessageModes.Say or mode == MessageModes.Potion and MessageModes.MonsterSay or mode
+		local staticMode = mode == MessageModes.Spell and not orangeSpellWords and MessageModes.Say or mode == MessageModes.Potion and MessageModes.MonsterSay or mode
 		local staticMessage = message
 
 		if isNpcMode then
@@ -3606,6 +3622,13 @@ function onClickIgnoreButton()
 end
 
 function online()
+	local protocolGame = g_game.getProtocolGame()
+
+	-- Tell the server that we can tell spells from speech, otherwise it sends spell words as speech
+	if protocolGame then
+		protocolGame:sendExtendedOpcode(ExtendedIds.SpellWords, "1")
+	end
+
 	defaultTab = addTab(tr("Local Chat"), true)
 	serverTab = addTab(tr("Server Log"), false)
 
@@ -3651,6 +3674,7 @@ function online()
 end
 
 function offline()
+	orangeSpellWords = false
 	temporaryChatViaEnter = false
 
 	if consoleToggleChat and consoleTextEdit then
