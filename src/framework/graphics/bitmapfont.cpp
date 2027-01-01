@@ -408,7 +408,8 @@ void BitmapFont::calculateGlyphsWidthsAutomatically(const ImagePtr& image, const
         for (int x = glyphCoords.left(); x <= glyphCoords.right(); ++x) {
             bool anyFilled = false;
             const int base = x * 4;
-            for (int y = glyphCoords.top(); y <= glyphCoords.bottom(); ++y) {
+            // an image with fewer than 256 glyphs ends before the last ones
+            for (int y = glyphCoords.top(); y <= std::min(glyphCoords.bottom(), imageSize.height() - 1); ++y) {
                 if (texturePixels[(y * imageSize.width() * 4) + base + 3] != 0) {
                     anyFilled = true;
                     break;

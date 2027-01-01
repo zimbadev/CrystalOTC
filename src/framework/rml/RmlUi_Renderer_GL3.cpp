@@ -514,7 +514,7 @@ static bool CreateShader(GLuint& out_shader_id, GLenum shader_type, const char* 
 	{
 		GLint info_log_length = 0;
 		glGetShaderiv(id, GL_INFO_LOG_LENGTH, &info_log_length);
-		char* info_log_string = new char[info_log_length + 1];
+		char* info_log_string = new char[info_log_length + 1]{};
 		glGetShaderInfoLog(id, info_log_length, NULL, info_log_string);
 
 		Rml::Log::Message(Rml::Log::LT_ERROR, "Compile failure in OpenGL shader: %s", info_log_string);
@@ -553,7 +553,7 @@ static bool CreateProgram(GLuint& out_program, Uniforms& inout_uniform_map, Prog
 	{
 		GLint info_log_length = 0;
 		glGetProgramiv(id, GL_INFO_LOG_LENGTH, &info_log_length);
-		char* info_log_string = new char[info_log_length + 1];
+		char* info_log_string = new char[info_log_length + 1]{};
 		glGetProgramInfoLog(id, info_log_length, NULL, info_log_string);
 
 		Rml::Log::Message(Rml::Log::LT_ERROR, "OpenGL program linking failure: %s", info_log_string);

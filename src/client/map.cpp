@@ -656,7 +656,8 @@ void Map::removeUnawareThings()
                 for (const auto& tile : block.getTiles()) {
                     if (!tile) continue;
 
-                    const auto& pos = tile->getPosition();
+                    // a copy: block.remove() below can free the tile
+                    const auto pos = tile->getPosition();
                     if (isAwareOfPosition(pos, customAwareRange)) {
                         blockEmpty = false;
                         continue;
