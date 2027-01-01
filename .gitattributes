@@ -2,6 +2,8 @@
 *.lua eol=lf 
 *.txt eol=lf 
 *.ot* eol=lf 
+# ... but the prebuilt minimap is binary: git must not touch its line endings
+*.otmm binary
 *.cpp eol=lf
 *.h   eol=lf
 # Batch files must be CRLF to run reliably on every Windows setup
