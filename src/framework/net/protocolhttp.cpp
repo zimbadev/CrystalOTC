@@ -814,7 +814,12 @@ void WebsocketSession::on_read(const std::error_code& ec, const size_t bytes_tra
         return;
     }
 
-    stdext::millisleep(100);
+    if (ec == asio::error::eof) {
+        // The server dropped the connection without a close frame: no more data will ever arrive.
+        onError("WebsocketSession connection closed by the server " + m_url);
+        return;
+    }
+
     if (bytes_transferred > 0) {
         const auto& data = m_response.data();
         std::string received_data(buffers_begin(data), buffers_begin(data) + bytes_transferred);
